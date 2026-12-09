@@ -1,5 +1,7 @@
 import { isAdminAuthenticated } from "../auth/auth";
+import { isSupabaseAdminConfigured } from "../db/config";
 import { getAllTeamsForAdmin } from "../db/repository";
+import { createSupabaseAdminClient } from "../db/supabase";
 import { jsonResponse } from "../http/response";
 import type { TeammateRecord } from "../types/genesis";
 
@@ -54,50 +56,65 @@ export async function GET(request: Request): Promise<Response> {
       "Registered At",
     ];
 
-    const rows = teams.map((team) => {
-      const leader = team.teammates.find((m) => m.is_leader);
-      const others = team.teammates.filter((m) => !m.is_leader);
-      const latestPayment = team.payments[0];
-      const pptxName =
-        team.pptx_filename || team.pptx_url.split("/").pop() || "submission.pptx";
-      const pptxDownloadUrl = `${origin}/api/files/download?teamId=${encodeURIComponent(
-        team.id
-      )}`;
-      const isRound2Shortlisted =
-        team.round_status === "SHORTLISTED_ROUND_2" ||
-        team.round_status === "VC_FINALIST";
-      const isRound3Finalist = team.round_status === "VC_FINALIST";
+    const useSignedUrls = isSupabaseAdminConfigured();
+    const admin = useSignedUrls ? createSupabaseAdminClient() : null;
 
-      return [
-        `GEN27-${team.id.slice(0, 8).toUpperCase()}`,
-        team.team_name,
-        team.selected_theme,
-        team.project_title,
-        team.abstract,
-        leader?.full_name ?? "",
-        leader?.email ?? team.leader_email,
-        leader?.phone ?? "",
-        leader?.college_name ?? "",
-        leader?.department_year ?? "",
-        formatTeammate(others[0]),
-        formatTeammate(others[1]),
-        formatTeammate(others[2]),
-        pptxName,
-        pptxDownloadUrl,
-        team.round_status,
-        isRound2Shortlisted ? "YES" : "NO",
-        isRound3Finalist ? "YES" : "NO",
-        team.is_paid ? "YES" : "NO",
-        latestPayment?.amount ?? "",
-        latestPayment?.payment_status ?? (team.is_paid ? "VERIFIED" : "NONE"),
-        latestPayment?.transaction_id ?? "",
-        latestPayment?.payer_name ?? "",
-        latestPayment?.payer_email ?? "",
-        team.created_at,
-      ]
-        .map(escapeCsvCell)
-        .join(",");
-    });
+    const rows = await Promise.all(
+      teams.map(async (team) => {
+        const leader = team.teammates.find((m) => m.is_leader);
+        const others = team.teammates.filter((m) => !m.is_leader);
+        const latestPayment = team.payments[0];
+        const pptxName =
+          team.pptx_filename || team.pptx_url.split("/").pop() || "submission.pptx";
+
+        let pptxDownloadUrl = `${origin}/api/files/download?teamId=${encodeURIComponent(
+          team.id
+        )}`;
+        if (admin && team.pptx_url) {
+          const { data: signed } = await admin.storage
+            .from("pptx-submissions")
+            .createSignedUrl(team.pptx_url, 60 * 60 * 24 * 7);
+          if (signed?.signedUrl) {
+            pptxDownloadUrl = signed.signedUrl;
+          }
+        }
+
+        const isRound2Shortlisted =
+          team.round_status === "SHORTLISTED_ROUND_2" ||
+          team.round_status === "VC_FINALIST";
+        const isRound3Finalist = team.round_status === "VC_FINALIST";
+
+        return [
+          `GEN27-${team.id.slice(0, 8).toUpperCase()}`,
+          team.team_name,
+          team.selected_theme,
+          team.project_title,
+          team.abstract,
+          leader?.full_name ?? "",
+          leader?.email ?? team.leader_email,
+          leader?.phone ?? "",
+          leader?.college_name ?? "",
+          leader?.department_year ?? "",
+          formatTeammate(others[0]),
+          formatTeammate(others[1]),
+          formatTeammate(others[2]),
+          pptxName,
+          pptxDownloadUrl,
+          team.round_status,
+          isRound2Shortlisted ? "YES" : "NO",
+          isRound3Finalist ? "YES" : "NO",
+          team.is_paid ? "YES" : "NO",
+          latestPayment?.amount ?? "",
+          latestPayment?.payment_status ?? (team.is_paid ? "VERIFIED" : "NONE"),
+          latestPayment?.transaction_id ?? "",
+          latestPayment?.payer_name ?? "",
+          latestPayment?.payer_email ?? "",
+          team.created_at,
+        ]
+          .map(escapeCsvCell)
+          .join(",");
+      })
+    );
 
     const csvContent = "\uFEFF" + [headers.map(escapeCsvCell).join(","), ...rows].join("\r\n");
     const dateSlug = new Date().toISOString().slice(0, 10);
