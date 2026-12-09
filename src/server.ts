@@ -2,6 +2,7 @@ import fs from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import * as adminAuth from "./controllers/admin-auth";
+import * as adminExport from "./controllers/admin-export";
 import * as adminOverview from "./controllers/admin-overview";
 import * as authCallback from "./controllers/auth-callback";
 import * as authSession from "./controllers/auth-session";
@@ -122,6 +123,8 @@ export async function handleBackendRequest(request: Request): Promise<Response> 
     else if (method === "POST") response = await adminAuth.POST(request);
     else if (method === "DELETE") response = await adminAuth.DELETE(request);
     else response = jsonResponse({ error: "Method not allowed" }, { status: 405 });
+  } else if (normalizedPath === "/api/admin/export" && method === "GET") {
+    response = await adminExport.GET(request);
   } else if (normalizedPath === "/api/admin/overview") {
     if (method === "GET") response = await adminOverview.GET(request);
     else if (method === "PATCH") response = await adminOverview.PATCH(request);
