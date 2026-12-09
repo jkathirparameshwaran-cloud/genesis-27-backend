@@ -50,6 +50,24 @@ function defaultEventSettings(): EventSettings {
   };
 }
 
+function describeSupabaseKeyKind(key: string | undefined): string {
+  if (!key) return "missing";
+  if (key.startsWith("sb_secret_")) return "sb_secret";
+  if (key.startsWith("sb_publishable_")) return "sb_publishable";
+  const parts = key.split(".");
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(parts[1], "base64url").toString("utf8")
+      ) as { role?: string };
+      return `jwt:${payload.role ?? "unknown"}`;
+    } catch {
+      return "jwt:unparseable";
+    }
+  }
+  return "other";
+}
+
 export async function getEventSettings(
   request?: Request,
   pendingCookies: PendingCookie[] = []
@@ -419,8 +437,9 @@ export async function createTeamWithSubmission(
       );
     }
     if (teamError?.code === "42501") {
+      const keyKind = describeSupabaseKeyKind(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
       throw new AppError(
-        "Database permission error: verify SUPABASE_SERVICE_ROLE_KEY on backend.",
+        `Database permission error (key=${keyKind}): ${teamError.message ?? "RLS blocked insert"}.`,
         500
       );
     }
