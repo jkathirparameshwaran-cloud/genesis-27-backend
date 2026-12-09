@@ -354,13 +354,18 @@ export async function createTeamWithSubmission(
     });
 
   if (uploadError) {
-    throw new AppError("PPTX upload failed. Please try again.", 500);
+    console.error("[createTeamWithSubmission] storage upload error:", uploadError);
+    throw new AppError(
+      `PPTX upload failed (${uploadError.message ?? "storage error"}). Please try again.`,
+      500
+    );
   }
 
-  const { data: createdTeam, error: teamError } = await admin
+  let effectiveUserId = payload.userId;
+  let { data: createdTeam, error: teamError } = await admin
     .from("teams")
     .insert({
-      user_id: payload.userId,
+      user_id: effectiveUserId,
       team_name: trimmedTeamName,
       leader_email: normalizedLeaderEmail,
       selected_theme: payload.selected_theme,
@@ -373,7 +378,39 @@ export async function createTeamWithSubmission(
     .select("*")
     .single();
 
+  if (teamError?.code === "23503") {
+    // Foreign key mismatch on user_id -> resolve actual auth.users UUID by email
+    const { data: usersPage } = await admin.auth.admin.listUsers({
+      page: 1,
+      perPage: 1000,
+    });
+    const matched = usersPage?.users?.find(
+      (u) => u.email?.toLowerCase() === normalizedLeaderEmail
+    );
+    if (matched?.id) {
+      effectiveUserId = matched.id;
+      const retry = await admin
+        .from("teams")
+        .insert({
+          user_id: effectiveUserId,
+          team_name: trimmedTeamName,
+          leader_email: normalizedLeaderEmail,
+          selected_theme: payload.selected_theme,
+          project_title: payload.project_title.trim(),
+          abstract: payload.abstract.trim(),
+          pptx_url: storagePath,
+          round_status: "ROUND_1_SUBMITTED",
+          is_paid: false,
+        })
+        .select("*")
+        .single();
+      createdTeam = retry.data;
+      teamError = retry.error;
+    }
+  }
+
   if (teamError || !createdTeam) {
+    console.error("[createTeamWithSubmission] teams insert error:", teamError);
     await admin.storage.from("pptx-submissions").remove([storagePath]);
     if (teamError?.code === "23505") {
       throw new AppError(
@@ -381,7 +418,16 @@ export async function createTeamWithSubmission(
         409
       );
     }
-    throw new AppError("Failed to create team registration.", 500);
+    if (teamError?.code === "42501") {
+      throw new AppError(
+        "Database permission error: verify SUPABASE_SERVICE_ROLE_KEY on backend.",
+        500
+      );
+    }
+    throw new AppError(
+      `Failed to create team registration (${teamError?.code ?? "DB_ERROR"}: ${teamError?.message ?? "unknown"}).`,
+      500
+    );
   }
 
   const memberRows = [
