@@ -8,6 +8,7 @@ import * as authSession from "./controllers/auth-session";
 import { handleBootstrapGet } from "./controllers/bootstrap";
 import * as filesDownload from "./controllers/files-download";
 import * as paymentsManual from "./controllers/payments-manual";
+import * as paymentsRazorpay from "./controllers/payments-razorpay";
 import * as queries from "./controllers/queries";
 import * as teams from "./controllers/teams";
 import { isSupabaseConfigured } from "./db/config";
@@ -131,6 +132,10 @@ export async function handleBackendRequest(request: Request): Promise<Response> 
     else response = jsonResponse({ error: "Method not allowed" }, { status: 405 });
   } else if (normalizedPath === "/api/payments/manual" && method === "POST") {
     response = await paymentsManual.POST(request);
+  } else if (normalizedPath === "/api/payments/razorpay/order" && method === "POST") {
+    response = await paymentsRazorpay.createOrder(request);
+  } else if (normalizedPath === "/api/payments/razorpay/verify" && method === "POST") {
+    response = await paymentsRazorpay.verifyPayment(request);
   } else if (normalizedPath === "/api/queries" && method === "POST") {
     response = await queries.POST(request);
   } else if (normalizedPath === "/api/files/download" && method === "GET") {
