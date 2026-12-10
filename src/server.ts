@@ -278,6 +278,29 @@ if (require.main === module) {
     }
   });
 
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 15_000;
+  server.keepAliveTimeout = 65_000;
+
+  process.on("unhandledRejection", (reason) => {
+    console.error("Unhandled promise rejection:", reason);
+  });
+
+  process.on("uncaughtException", (err) => {
+    console.error("Uncaught exception:", err);
+  });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, closing HTTP server gracefully...`);
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+
   server.listen(port, host, () => {
     console.log(
       `GENESIS '27 Backend API listening on http://${host}:${port} (supabase=${isSupabaseConfigured()})`
