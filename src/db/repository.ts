@@ -488,40 +488,81 @@ export async function createTeamWithSubmission(
   };
 }
 
-export async function getAllTeamsForAdmin(): Promise<TeamWithDetails[]> {
+export async function getAllTeamsForAdmin(
+  limit = 1000
+): Promise<TeamWithDetails[]> {
+  const safeLimit = Math.min(Math.max(1, limit), 2000);
   if (!isSupabaseConfigured()) {
     const db = readLocalDb();
+    const membersByTeam = new Map<string, TeammateRecord[]>();
+    for (const m of db.teammates) {
+      const list = membersByTeam.get(m.team_id);
+      if (list) list.push(m);
+      else membersByTeam.set(m.team_id, [m]);
+    }
+    const paymentsByTeam = new Map<string, Round2PaymentRecord[]>();
+    for (const p of db.round2_payments) {
+      const list = paymentsByTeam.get(p.team_id);
+      if (list) list.push(p);
+      else paymentsByTeam.set(p.team_id, [p]);
+    }
+    for (const list of paymentsByTeam.values()) {
+      list.sort((a, b) => b.paid_at.localeCompare(a.paid_at));
+    }
+
     return db.teams
       .slice()
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, safeLimit)
       .map((team) => ({
         ...team,
-        teammates: db.teammates.filter((m) => m.team_id === team.id),
-        payments: db.round2_payments
-          .filter((p) => p.team_id === team.id)
-          .sort((a, b) => b.paid_at.localeCompare(a.paid_at)),
+        teammates: membersByTeam.get(team.id) ?? [],
+        payments: paymentsByTeam.get(team.id) ?? [],
       }));
   }
 
   const admin = createSupabaseAdminClient();
   const [{ data: teams }, { data: teammates }, { data: payments }] =
     await Promise.all([
-      admin.from("teams").select("*").order("created_at", { ascending: false }),
-      admin.from("teammates").select("*").order("is_leader", { ascending: false }),
+      admin
+        .from("teams")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(safeLimit),
+      admin
+        .from("teammates")
+        .select("*")
+        .order("is_leader", { ascending: false })
+        .limit(safeLimit * 4),
       admin
         .from("round2_payments")
         .select("*")
-        .order("paid_at", { ascending: false }),
+        .order("paid_at", { ascending: false })
+        .limit(safeLimit * 2),
     ]);
 
   const teamRows = (teams as TeamRecord[]) ?? [];
   const memberRows = (teammates as TeammateRecord[]) ?? [];
   const paymentRows = (payments as Round2PaymentRecord[]) ?? [];
 
+  const membersByTeam = new Map<string, TeammateRecord[]>();
+  for (const m of memberRows) {
+    const list = membersByTeam.get(m.team_id);
+    if (list) list.push(m);
+    else membersByTeam.set(m.team_id, [m]);
+  }
+
+  const paymentsByTeam = new Map<string, Round2PaymentRecord[]>();
+  for (const p of paymentRows) {
+    const list = paymentsByTeam.get(p.team_id);
+    if (list) list.push(p);
+    else paymentsByTeam.set(p.team_id, [p]);
+  }
+
   return teamRows.map((team) => ({
     ...team,
-    teammates: memberRows.filter((m) => m.team_id === team.id),
-    payments: paymentRows.filter((p) => p.team_id === team.id),
+    teammates: membersByTeam.get(team.id) ?? [],
+    payments: paymentsByTeam.get(team.id) ?? [],
   }));
 }
 
