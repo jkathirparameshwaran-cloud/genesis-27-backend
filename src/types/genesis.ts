@@ -1,7 +1,8 @@
 export type RoundStatus =
   | "ROUND_1_SUBMITTED"
   | "SHORTLISTED_ROUND_2"
-  | "VC_FINALIST";
+  | "VC_FINALIST"
+  | "KICKED_OFF";
 
 export type PaymentStatus = "PENDING" | "VERIFIED" | "FAILED";
 export type PaymentMethod = "MANUAL_UPI" | "RAZORPAY" | "STRIPE";
