@@ -22,6 +22,7 @@ const patchSchema = z.discriminatedUnion("type", [
       "ROUND_1_SUBMITTED",
       "SHORTLISTED_ROUND_2",
       "VC_FINALIST",
+      "KICKED_OFF",
     ]),
   }),
   z.object({
