@@ -11,6 +11,9 @@ import * as filesDownload from "./controllers/files-download";
 import * as paymentsManual from "./controllers/payments-manual";
 import * as paymentsRazorpay from "./controllers/payments-razorpay";
 import * as queries from "./controllers/queries";
+import * as razorpayWebhook from "./controllers/razorpay-webhook";
+import * as superAdmin from "./controllers/super-admin";
+import * as e2ee from "./controllers/e2ee";
 import * as teams from "./controllers/teams";
 import { isSupabaseConfigured } from "./db/config";
 import { jsonResponse } from "./http/response";
@@ -143,6 +146,20 @@ export async function handleBackendRequest(request: Request): Promise<Response> 
     response = await queries.POST(request);
   } else if (normalizedPath === "/api/files/download" && method === "GET") {
     response = await filesDownload.GET(request);
+  } else if (normalizedPath === "/api/webhooks/razorpay" && method === "POST") {
+    response = await razorpayWebhook.handleRazorpayWebhook(request);
+  } else if (normalizedPath === "/api/super-admin/overview" && method === "GET") {
+    response = await superAdmin.handleSuperAdminOverview(request);
+  } else if (normalizedPath === "/api/super-admin/users" && method === "PATCH") {
+    response = await superAdmin.handleSuperAdminUsers(request);
+  } else if (normalizedPath === "/api/super-admin/transactions" && method === "PATCH") {
+    response = await superAdmin.handleSuperAdminTransactions(request);
+  } else if (normalizedPath === "/api/super-admin/website" && method === "PATCH") {
+    response = await superAdmin.handleSuperAdminWebsite(request);
+  } else if (normalizedPath === "/api/e2ee/keys" && (method === "GET" || method === "POST")) {
+    response = await e2ee.handleE2eeKeys(request);
+  } else if (normalizedPath === "/api/e2ee/messages" && (method === "GET" || method === "POST")) {
+    response = await e2ee.handleE2eeMessages(request);
   } else {
     response = jsonResponse({ error: "Not found" }, { status: 404 });
   }
