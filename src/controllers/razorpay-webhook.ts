@@ -36,7 +36,7 @@ export async function handleRazorpayWebhook(
     return jsonResponse({ error: "Invalid webhook signature." }, { status: 401 });
   }
 
-  const event = JSON.parse(rawBody) as {
+  type WebhookEvent = {
     event?: string;
     payload?: {
       payment?: {
@@ -50,6 +50,13 @@ export async function handleRazorpayWebhook(
       };
     };
   };
+
+  let event: WebhookEvent;
+  try {
+    event = JSON.parse(rawBody) as WebhookEvent;
+  } catch {
+    return jsonResponse({ error: "Malformed webhook JSON payload." }, { status: 400 });
+  }
 
   const payment = event.payload?.payment?.entity;
   if (event.event === "payment.captured" && payment?.id && payment?.order_id) {

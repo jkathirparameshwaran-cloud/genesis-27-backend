@@ -98,6 +98,7 @@ export async function createOrder(request: Request): Promise<Response> {
           leader_email: team.leader_email,
         },
       }),
+      signal: AbortSignal.timeout(12_000),
     });
 
     const orderData = (await orderRes.json()) as {
@@ -245,6 +246,7 @@ export async function verifyPayment(request: Request): Promise<Response> {
       {
         method: "GET",
         headers: { Authorization: `Basic ${authHeader}` },
+        signal: AbortSignal.timeout(12_000),
       }
     );
     const orderCheck = (await orderCheckRes.json()) as {
